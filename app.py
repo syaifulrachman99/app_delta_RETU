@@ -283,13 +283,8 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
                 for site in sorted(site_tanpa_retu):
                     ws_missing.append([site])
 
-            output_path = "Hasil_ChonCheck.xlsx"
-            wb.save(output_path)
-            
-            st.success("✅ Proses Berhasil! Laporan Excel Anda sudah siap.")
-
             # ============================================================
-            # RINGKASAN DI LAYAR (hanya jumlah site)
+            # RINGKASAN (dipakai untuk tampilan layar dan sheet Excel "summary")
             # ============================================================
             retu_sd_h = out_retu[out_retu["date"] <= tanggal_h_aktual]
             kunci_baris = ["site_id", "distname"]
@@ -313,12 +308,49 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
             total_site_retu = retu_sd_h["site_id"].dropna().nunique()
             label_tgl = tgl_terakhir.strftime(DATE_FORMAT) if tgl_terakhir is not None else "-"
 
+            ringkasan = [
+                ("Jumlah site Tuning", total_site_retu),
+                ("Site dengan DELTA RETU", len(site_retu_berubah)),
+                (f"Site angle > 60 ({label_tgl})", len(site_angle_60)),
+                ("Site tidak ada di dump RETU", len(site_tanpa_retu)),
+            ]
+
+            ws_sum = wb.create_sheet("summary", 0)  # sheet pertama
+            ws_sum.append(["Keterangan", "Jumlah"])
+            for label, nilai_ringkas in ringkasan:
+                ws_sum.append([label, nilai_ringkas])
+            ws_sum.append([])
+            ws_sum.append(["Tanggal H", tanggal_h_aktual.strftime(DATE_FORMAT)])
+            ws_sum.append(["Hari terakhir data", label_tgl])
+
+            for c in (1, 2):
+                cell = ws_sum.cell(row=1, column=c)
+                cell.fill = PatternFill("solid", fgColor="1F4E78")
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+            sisi_sum = Side(style="thin", color="999999")
+            for r in range(1, ws_sum.max_row + 1):
+                if ws_sum.cell(row=r, column=1).value is None:
+                    continue
+                for c in (1, 2):
+                    ws_sum.cell(row=r, column=c).border = Border(
+                        left=sisi_sum, right=sisi_sum, top=sisi_sum, bottom=sisi_sum
+                    )
+                ws_sum.cell(row=r, column=2).alignment = Alignment(horizontal="center")
+            ws_sum.column_dimensions["A"].width = 38
+            ws_sum.column_dimensions["B"].width = 16
+
+            output_path = "Hasil_ChonCheck.xlsx"
+            wb.save(output_path)
+            
+            st.success("✅ Proses Berhasil! Laporan Excel Anda sudah siap.")
+
+            # ============================================================
+            # RINGKASAN DI LAYAR (hanya jumlah site)
+            # ============================================================
             st.subheader("📋 Ringkasan")
-            k1, k2, k3, k4 = st.columns(4)
-            k1.metric("Jumlah site Tuning", total_site_retu)
-            k2.metric("Site dengan DELTA RETU", len(site_retu_berubah))
-            k3.metric(f"Site angle > 60 ({label_tgl})", len(site_angle_60))
-            k4.metric("Site tidak ada di dump RETU", len(site_tanpa_retu))
+            for kolom, (label, nilai_ringkas) in zip(st.columns(len(ringkasan)), ringkasan):
+                kolom.metric(label, nilai_ringkas)
 
             # ============================================================
             # TABEL BERTANGGAL (dipakai untuk kedua pratinjau)
