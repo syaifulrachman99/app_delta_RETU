@@ -340,6 +340,58 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
             ws_sum.column_dimensions["A"].width = 38
             ws_sum.column_dimensions["B"].width = 16
 
+            # --- Daftar detail di sheet summary (di sebelah kanan, mulai kolom D) ---
+            kolom_daftar = ["site_id", "distname", "sector_id", "retu", "date", "angle", "delta"]
+            judul_kolom = ["Site_ID", "distname", "sector_id", "retu", "tanggal", "angle", "delta"]
+
+            df_daftar_delta = (
+                retu_sd_h[retu_sd_h["delta"].fillna(0) != 0][kolom_daftar]
+                .sort_values(["site_id", "distname", "date"])
+            )
+            if tgl_terakhir is not None:
+                df_daftar_60 = (
+                    retu_sd_h[(retu_sd_h["date"] == tgl_terakhir) & (retu_sd_h["angle"] > 60)][kolom_daftar]
+                    .sort_values(["site_id", "distname"])
+                )
+            else:
+                df_daftar_60 = pd.DataFrame(columns=kolom_daftar)
+
+            def tulis_daftar(judul, df, baris_awal, kolom_awal=4):
+                biru_d = PatternFill("solid", fgColor="1F4E78")
+                garis_d = Border(left=sisi_sum, right=sisi_sum, top=sisi_sum, bottom=sisi_sum)
+                ws_sum.cell(row=baris_awal, column=kolom_awal, value=judul).font = Font(bold=True, size=12)
+                r = baris_awal + 1
+                for i, nama in enumerate(judul_kolom):
+                    c = ws_sum.cell(row=r, column=kolom_awal + i, value=nama)
+                    c.fill, c.font, c.border = biru_d, Font(bold=True, color="FFFFFF"), garis_d
+                    c.alignment = Alignment(horizontal="center")
+                r += 1
+                if df.empty:
+                    ws_sum.cell(row=r, column=kolom_awal, value="(tidak ada)")
+                    return r + 2
+                for baris in df.itertuples(index=False):
+                    for i, x in enumerate(baris):
+                        if pd.isna(x):
+                            x = None
+                        elif kolom_daftar[i] == "date":
+                            x = pd.Timestamp(x).strftime(DATE_FORMAT)
+                        elif hasattr(x, "item"):
+                            x = x.item()
+                        c = ws_sum.cell(row=r, column=kolom_awal + i, value=x)
+                        c.border = garis_d
+                        if kolom_daftar[i] == "delta":
+                            fill = warna_delta(x)
+                            if fill is not None:
+                                c.fill = fill
+                    r += 1
+                return r + 2
+
+            baris_berikut = tulis_daftar("Site dengan DELTA RETU", df_daftar_delta, 1)
+            tulis_daftar(f"Site angle > 60 pada hari terakhir ({label_tgl})", df_daftar_60, baris_berikut)
+
+            for huruf, lebar_kol in zip("CDEFGHIJ", [3, 14, 58, 24, 8, 12, 8, 8]):
+                ws_sum.column_dimensions[huruf].width = lebar_kol
+
             output_path = "Hasil_ChonCheck.xlsx"
             wb.save(output_path)
             
