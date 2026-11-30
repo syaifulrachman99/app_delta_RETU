@@ -289,34 +289,20 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
             st.success("✅ Proses Berhasil! Laporan Excel Anda sudah siap.")
 
             # ============================================================
-            # FITUR 2: RINGKASAN DI LAYAR
+            # RINGKASAN DI LAYAR (hanya jumlah site)
             # ============================================================
-            def site_berubah(df):
-                """Site yang punya delta tidak nol pada tanggal <= H."""
-                if df.empty:
-                    return set()
-                d = df[(df["date"] <= tanggal_h_aktual) & (df["delta"].fillna(0) != 0)]
-                return set(d["site_id"].dropna().unique())
-
-            semua_berubah = site_berubah(out_retu) | site_berubah(out_conchek)
+            retu_sd_h = out_retu[out_retu["date"] <= tanggal_h_aktual]
+            site_retu_berubah = set(
+                retu_sd_h[retu_sd_h["delta"].fillna(0) != 0]["site_id"].dropna().unique()
+            )
 
             st.subheader("📋 Ringkasan")
-            k1, k2, k3, k4 = st.columns(4)
-            k1.metric("Baris RETU", f"{len(out_retu):,}")
-            k2.metric("Baris CONCHEK", f"{len(out_conchek):,}")
-            k3.metric("Site dengan perubahan", len(semua_berubah))
-            k4.metric("Site tanpa RETU", len(site_tanpa_retu))
-
-            if site_tanpa_retu:
-                with st.expander("Lihat daftar site yang tidak ada di RETU"):
-                    st.dataframe(
-                        pd.DataFrame({"Site_ID": sorted(site_tanpa_retu)}),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
+            k1, k2 = st.columns(2)
+            k1.metric("Site dengan perubahan RETU", len(site_retu_berubah))
+            k2.metric("Site tidak ada di RETU", len(site_tanpa_retu))
 
             # ============================================================
-            # FITUR 3: PRATINJAU TABEL DI WEB (dengan warna naik/turun)
+            # PRATINJAU: site yang ada delta RETU-nya, format tabel bertanggal
             # ============================================================
             def warna_sel(v):
                 if pd.isna(v):
@@ -327,42 +313,49 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
                     return "background-color: #FFC7CE; color: #9C0006"
                 return ""
 
-            def tampilkan_tabel(df):
-                if df.empty:
-                    st.info("Data kosong atau tidak ditemukan.")
-                    return
-                tampil = df[df["date"] <= tanggal_h_aktual].copy()
-                tampil["date"] = tampil["date"].dt.strftime(DATE_FORMAT)
-                # Styler dibatasi ukurannya agar halaman tetap ringan
-                if tampil.size <= 200000:
-                    styler = tampil.style
-                    fungsi_warna = getattr(styler, "map", None) or styler.applymap
-                    st.dataframe(
-                        fungsi_warna(warna_sel, subset=["delta"]),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
-                else:
-                    st.caption("Data besar, warna naik/turun hanya tampil di file Excel.")
-                    st.dataframe(tampil, use_container_width=True, hide_index=True)
+            def format_sel(v):
+                if pd.isna(v):
+                    return ""
+                if isinstance(v, (int, float)):
+                    return f"{v:g}"
+                return str(v)
 
-            st.subheader("🔍 Pratinjau Data")
-            nama_tab = ["RETU"]
-            if not out_conchek.empty:
-                nama_tab += [f"conchek_{p}" for p in CONCHEK_PARAMS
-                             if not out_conchek[out_conchek["parameter"] == p].empty]
-            tabs = st.tabs(nama_tab)
+            def pewarna_delta(data):
+                gaya = pd.DataFrame("", index=data.index, columns=data.columns)
+                for col in data.columns:
+                    if col[1] == "delta":
+                        gaya[col] = data[col].map(warna_sel)
+                return gaya
 
-            with tabs[0]:
-                tampilkan_tabel(out_retu)
+            st.subheader("🔍 Site dengan Delta RETU")
 
-            for tab, nama in zip(tabs[1:], nama_tab[1:]):
-                with tab:
-                    p = nama.replace("conchek_", "", 1)
-                    tampilkan_tabel(out_conchek[out_conchek["parameter"] == p])
+            if not site_retu_berubah:
+                st.info("Tidak ada site dengan perubahan (delta) RETU.")
+            else:
+                df_prev = out_retu[out_retu["site_id"].isin(site_retu_berubah)]
+                lebar, kunci, nilai, label_urut, tanggal_urut = buat_mendatar(
+                    df_prev, ["site_id", "distname", "sector_id", "retu"], ["angle", "delta"], tanggal_h_aktual
+                )
 
-            st.caption("🟩 hijau = delta naik   |   🟥 merah = delta turun")
-            
+                # Header dua tingkat: H-n (tanggal) di atas, angle/delta di bawah
+                peta_tanggal = {h: pd.Timestamp(t).strftime(DATE_FORMAT)
+                                for h, t in zip(label_urut, tanggal_urut)}
+                kolom_baru = []
+                for nama_nilai, hari in lebar.columns:
+                    if hari == "":
+                        kolom_baru.append((nama_nilai, ""))
+                    else:
+                        kolom_baru.append((f"{hari} ({peta_tanggal[hari]})", nama_nilai))
+                tampil = lebar.copy()
+                tampil.columns = pd.MultiIndex.from_tuples(kolom_baru)
+
+                st.dataframe(
+                    tampil.style.apply(pewarna_delta, axis=None).format(format_sel),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.caption("🟩 hijau = delta naik   |   🟥 merah = delta turun")
+
             with open(output_path, "rb") as f:
                 st.download_button(
                     label="📥 Unduh File Excel (Hasil_ChonCheck.xlsx)",
