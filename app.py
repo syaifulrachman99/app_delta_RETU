@@ -315,10 +315,10 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
 
             st.subheader("📋 Ringkasan")
             k1, k2, k3, k4 = st.columns(4)
-            k1.metric("Jumlah site di sheet RETU", total_site_retu)
-            k2.metric("Site dengan perubahan RETU", len(site_retu_berubah))
+            k1.metric("Jumlah site Tuning", total_site_retu)
+            k2.metric("Site dengan DELTA RETU", len(site_retu_berubah))
             k3.metric(f"Site angle > 60 ({label_tgl})", len(site_angle_60))
-            k4.metric("Site tidak ada di RETU", len(site_tanpa_retu))
+            k4.metric("Site tidak ada di dump RETU", len(site_tanpa_retu))
 
             # ============================================================
             # TABEL BERTANGGAL (dipakai untuk kedua pratinjau)
