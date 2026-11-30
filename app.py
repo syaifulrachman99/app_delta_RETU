@@ -292,20 +292,36 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
             # RINGKASAN DI LAYAR (hanya jumlah site)
             # ============================================================
             retu_sd_h = out_retu[out_retu["date"] <= tanggal_h_aktual]
-            site_retu_berubah = set(
-                retu_sd_h[retu_sd_h["delta"].fillna(0) != 0]["site_id"].dropna().unique()
+            kunci_baris = ["site_id", "distname"]
+
+            # Baris RETU yang punya delta tidak nol
+            baris_berubah = (
+                retu_sd_h[retu_sd_h["delta"].fillna(0) != 0][kunci_baris].drop_duplicates()
             )
+            site_retu_berubah = set(baris_berubah["site_id"].dropna().unique())
+
+            # Baris RETU dengan angle di atas 60 pada hari terakhir data
+            tgl_terakhir = retu_sd_h["date"].max() if not retu_sd_h.empty else None
+            if tgl_terakhir is not None:
+                baris_60 = retu_sd_h[
+                    (retu_sd_h["date"] == tgl_terakhir) & (retu_sd_h["angle"] > 60)
+                ][kunci_baris].drop_duplicates()
+            else:
+                baris_60 = pd.DataFrame(columns=kunci_baris)
+            site_angle_60 = set(baris_60["site_id"].dropna().unique())
+
+            total_site_retu = retu_sd_h["site_id"].dropna().nunique()
+            label_tgl = tgl_terakhir.strftime(DATE_FORMAT) if tgl_terakhir is not None else "-"
 
             st.subheader("📋 Ringkasan")
-            total_site_retu = retu_sd_h["site_id"].dropna().nunique()
-
-            k1, k2, k3 = st.columns(3)
+            k1, k2, k3, k4 = st.columns(4)
             k1.metric("Jumlah site di sheet RETU", total_site_retu)
             k2.metric("Site dengan perubahan RETU", len(site_retu_berubah))
-            k3.metric("Site tidak ada di RETU", len(site_tanpa_retu))
+            k3.metric(f"Site angle > 60 ({label_tgl})", len(site_angle_60))
+            k4.metric("Site tidak ada di RETU", len(site_tanpa_retu))
 
             # ============================================================
-            # PRATINJAU: site yang ada delta RETU-nya, format tabel bertanggal
+            # TABEL BERTANGGAL (dipakai untuk kedua pratinjau)
             # ============================================================
             def warna_sel(v):
                 if pd.isna(v):
@@ -330,15 +346,13 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
                         gaya[col] = data[col].map(warna_sel)
                 return gaya
 
-            st.subheader("🔍 Site dengan Delta RETU")
-
-            if not site_retu_berubah:
-                st.info("Tidak ada site dengan perubahan (delta) RETU.")
-            else:
-                df_prev = out_retu[out_retu["site_id"].isin(site_retu_berubah)]
+            def tampilkan_tabel_tanggal(df):
                 lebar, kunci, nilai, label_urut, tanggal_urut = buat_mendatar(
-                    df_prev, ["site_id", "distname", "sector_id", "retu"], ["angle", "delta"], tanggal_h_aktual
+                    df, ["site_id", "distname", "sector_id", "retu"], ["angle", "delta"], tanggal_h_aktual
                 )
+                if lebar.empty:
+                    st.info("Data kosong atau tidak ditemukan.")
+                    return
 
                 # Header dua tingkat: H-n (tanggal) di atas, angle/delta di bawah
                 peta_tanggal = {h: pd.Timestamp(t).strftime(DATE_FORMAT)
@@ -357,7 +371,25 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
                     use_container_width=True,
                     hide_index=True,
                 )
+
+            # ============================================================
+            # PRATINJAU 1: RETU yang ada perubahan (delta)
+            # ============================================================
+            st.subheader("🔍 RETU dengan Perubahan (Delta)")
+            if baris_berubah.empty:
+                st.info("Tidak ada RETU dengan perubahan (delta).")
+            else:
+                tampilkan_tabel_tanggal(out_retu.merge(baris_berubah, on=kunci_baris))
                 st.caption("🟩 hijau = delta naik   |   🟥 merah = delta turun")
+
+            # ============================================================
+            # PRATINJAU 2: RETU dengan angle di atas 60 pada hari terakhir
+            # ============================================================
+            st.subheader(f"📐 RETU dengan Angle di Atas 60 (hari terakhir: {label_tgl})")
+            if baris_60.empty:
+                st.info("Tidak ada RETU dengan angle di atas 60 pada hari terakhir.")
+            else:
+                tampilkan_tabel_tanggal(out_retu.merge(baris_60, on=kunci_baris))
 
             with open(output_path, "rb") as f:
                 st.download_button(
