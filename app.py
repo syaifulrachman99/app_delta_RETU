@@ -297,9 +297,12 @@ if st.sidebar.button("🚀 Proses Laporan Sekarang", type="primary"):
             )
 
             st.subheader("📋 Ringkasan")
-            k1, k2 = st.columns(2)
-            k1.metric("Site dengan perubahan RETU", len(site_retu_berubah))
-            k2.metric("Site tidak ada di RETU", len(site_tanpa_retu))
+            total_site_retu = retu_sd_h["site_id"].dropna().nunique()
+
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Jumlah site di sheet RETU", total_site_retu)
+            k2.metric("Site dengan perubahan RETU", len(site_retu_berubah))
+            k3.metric("Site tidak ada di RETU", len(site_tanpa_retu))
 
             # ============================================================
             # PRATINJAU: site yang ada delta RETU-nya, format tabel bertanggal
